@@ -519,17 +519,11 @@ programs = {
            "url":"https://github.com/nlohmann/json",
            "commands":[os.path.join(PARSERS_DIR, "test_nlohmann_json_20190718/bin/test_nlohmann_json")]
        },
-    "MoonBit":
-        {
-            "url": "",
-            "setup": ["moon", "build", "--target", "js", "--source-dir", os.path.join(PARSERS_DIR, "test_moonbit_JSON"), "--target-dir", os.path.join(PARSERS_DIR, "test_moonbit_JSON", "target")],
-            "commands": ["node", os.path.join(PARSERS_DIR, "test_moonbit_JSON", "target", "js", "release", "build", "test-json.js")]
-        },
     "MoonBit Core":
         {
-            "url": "",
-            "setup": ["moon", "build", "--target", "js", "--source-dir", os.path.join(PARSERS_DIR, "test_moonbit_core"), "--target-dir", os.path.join(PARSERS_DIR, "test_moonbit_core", "target")],
-            "commands": ["node", os.path.join(PARSERS_DIR, "test_moonbit_core", "target", "js", "release", "build", "test-json.js")]
+            "url": "https://github.com/moonbitlang/core/tree/main/json",
+            "setup": ["moon", "-C", os.path.join(PARSERS_DIR, "test_moonbit_core"), "build", "--target", "js", "--release"],
+            "commands": ["node", os.path.join(PARSERS_DIR, "test_moonbit_core", "_build", "js", "release", "build", "test-json.js")]
         }
 
 }

@@ -1,0 +1,107 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+async fn compare(json5~ : Bool, target : String, files : Array[String]) -> Bool {
+  let dir = "parsers/test_moonbit_core"
+  let adapter = if json5 { "x/json5" } else { "core/json" }
+  @async.with_timeout(120000, () => {
+    ignore(
+      @process.run("moon", [
+        "-C", dir, "build", "--target", target, "--release", "--deny-warn",
+      ]),
+    )
+  })
+  let base = "\{dir}/_build/\{target}/release/build/test-json"
+  let (program, prefix) = match target {
+    "js" => ("node", [base + ".js"])
+    "wasm" | "wasm-gc" => ("moonrun", [base + ".wasm"])
+    _ => (base + ".exe", [])
+  }
+  if json5 {
+    prefix.push("--json5")
+  }
+  let accepted = { "y": 0, "n": 0, "i": 0 }
+  let rejected = { "y": 0, "n": 0, "i": 0 }
+  let mut crashes = 0
+  let mut timeouts = 0
+  for file in files {
+    let kind = file[:1].to_owned()
+    let result = @async.with_timeout_opt(5000, () => {
+      @process.run(
+        program,
+        [..prefix, "test_parsing/" + file],
+        stderr=Collect,
+        accepted_exit_code=_ => true,
+      )
+    })
+    match result {
+      Some(proc) if proc.exit_code == 0 => {
+        accepted[kind] += 1
+        if kind == "n" && !json5 {
+          println("unexpected accept: \{file}")
+        }
+      }
+      // Node also exits with 1 for uncaught exceptions. Our parsers reject
+      // silently, so a diagnostic must not count as a clean rejection.
+      Some(proc) if proc.exit_code == 1 && proc.stderr_binary().is_empty() => {
+        rejected[kind] += 1
+        if kind == "y" {
+          println("unexpected reject: \{file}")
+        }
+      }
+      Some(proc) => {
+        crashes += 1
+        println("crash (\{proc.exit_code}): \{file}")
+      }
+      None => {
+        timeouts += 1
+        println("timeout: \{file}")
+      }
+    }
+  }
+  println("\{adapter} \{target}: \{files.length()} files; accept/reject")
+  for k in ["y", "n", "i"] {
+    println("  \{k}: \{accepted[k]}/\{rejected[k]}")
+  }
+  println("  crashes: \{crashes}, timeouts: \{timeouts}")
+  // The corpus labels describe JSON. JSON5 allows some n_ inputs.
+  crashes + timeouts + rejected["y"] == 0 && (json5 || accepted["n"] == 0)
+}
+
+///|
+async fn main {
+  let files = @fs.readdir("test_parsing", sort=true).filter(name => {
+    name.has_suffix(".json")
+  })
+  guard !files.is_empty() else { fail("no test files") }
+  for file in files {
+    guard file is ['y' | 'n' | 'i', '_', ..] else {
+      fail("unclassified: \{file}")
+    }
+  }
+  let args = @env.args()[1:]
+  let (json5, targets) = match args {
+    ["--json5", .. rest] => (true, rest)
+    _ => (false, args)
+  }
+  let targets = if targets.is_empty() { ["js"] } else { targets.to_owned() }
+  let mut ok = true
+  for target in targets {
+    guard target is ("js" | "native" | "wasm" | "wasm-gc" | "llvm") else {
+      fail("unknown target: \{target}")
+    }
+    if !compare(json5~, target, files) {
+      ok = false
+    }
+  }
+  if !ok {
+    @env.exit(2)
+  }
+}
