@@ -18,3 +18,23 @@ test "parse only the supplied view, including non-BMP characters" {
   assert_eq(parse(wrapped[1:wrapped.length() - 1]), 0)
   assert_eq(parse(wrapped[1:]), 1)
 }
+
+///|
+test "JSON5 extensions stay out of the Core JSON results" {
+  for input in ["/*comment*/true", "{key:'value'}", "[1,]", "0x2a"] {
+    assert_eq(parse(input), 1)
+    assert_eq(parse_json5(input), 0)
+  }
+}
+
+///|
+test "both modes require one complete document" {
+  for input in ["[ ]", "{ }", "{\"k\":[false,null,1.25]}"] {
+    assert_eq(parse(input), 0)
+    assert_eq(parse_json5(input), 0)
+  }
+  for input in ["", "{", "true false", "[1,,2]", "{\"x\":}"] {
+    assert_eq(parse(input), 1)
+    assert_eq(parse_json5(input), 1)
+  }
+}

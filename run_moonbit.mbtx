@@ -8,12 +8,9 @@ import {
 ----
 
 ///|
-async fn compare(
-  adapter : String,
-  target : String,
-  files : Array[String],
-) -> Bool {
-  let dir = "parsers/test_moonbit_\{adapter}"
+async fn compare(json5~ : Bool, target : String, files : Array[String]) -> Bool {
+  let dir = "parsers/test_moonbit_core"
+  let adapter = if json5 { "x/json5" } else { "core/json" }
   @async.with_timeout(120000, () => {
     ignore(
       @process.run("moon", [
@@ -27,6 +24,9 @@ async fn compare(
     "wasm" | "wasm-gc" => ("moonrun", [base + ".wasm"])
     _ => (base + ".exe", [])
   }
+  if json5 {
+    prefix.push("--json5")
+  }
   let accepted = { "y": 0, "n": 0, "i": 0 }
   let rejected = { "y": 0, "n": 0, "i": 0 }
   let mut crashes = 0
@@ -34,26 +34,31 @@ async fn compare(
   for file in files {
     let kind = file[:1].to_owned()
     let result = @async.with_timeout_opt(5000, () => {
-      @process.run(program, [..prefix, "test_parsing/" + file], accepted_exit_code=_ => {
-        true
-      }).exit_code
+      @process.run(
+        program,
+        [..prefix, "test_parsing/" + file],
+        stderr=Collect,
+        accepted_exit_code=_ => true,
+      )
     })
     match result {
-      Some(0) => {
+      Some(proc) if proc.exit_code == 0 => {
         accepted[kind] += 1
-        if kind == "n" {
+        if kind == "n" && !json5 {
           println("unexpected accept: \{file}")
         }
       }
-      Some(1) => {
+      // Node also exits with 1 for uncaught exceptions. Our parsers reject
+      // silently, so a diagnostic must not count as a clean rejection.
+      Some(proc) if proc.exit_code == 1 && proc.stderr_binary().is_empty() => {
         rejected[kind] += 1
         if kind == "y" {
           println("unexpected reject: \{file}")
         }
       }
-      Some(code) => {
+      Some(proc) => {
         crashes += 1
-        println("crash (\{code}): \{file}")
+        println("crash (\{proc.exit_code}): \{file}")
       }
       None => {
         timeouts += 1
@@ -66,7 +71,8 @@ async fn compare(
     println("  \{k}: \{accepted[k]}/\{rejected[k]}")
   }
   println("  crashes: \{crashes}, timeouts: \{timeouts}")
-  crashes + timeouts + rejected["y"] + accepted["n"] == 0
+  // The corpus labels describe JSON. JSON5 allows some n_ inputs.
+  crashes + timeouts + rejected["y"] == 0 && (json5 || accepted["n"] == 0)
 }
 
 ///|
@@ -80,17 +86,19 @@ async fn main {
       fail("unclassified: \{file}")
     }
   }
-  let args = @env.args()
-  let targets = if args.length() == 1 { ["js"] } else { args[1:].to_owned() }
+  let args = @env.args()[1:]
+  let (json5, targets) = match args {
+    ["--json5", .. rest] => (true, rest)
+    _ => (false, args)
+  }
+  let targets = if targets.is_empty() { ["js"] } else { targets.to_owned() }
   let mut ok = true
   for target in targets {
     guard target is ("js" | "native" | "wasm" | "wasm-gc" | "llvm") else {
       fail("unknown target: \{target}")
     }
-    for adapter in ["JSON", "core"] {
-      if !compare(adapter, target, files) {
-        ok = false
-      }
+    if !compare(json5~, target, files) {
+      ok = false
     }
   }
   if !ok {

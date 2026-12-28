@@ -1,4 +1,4 @@
-name = "peter-jerry-ye/test-json"
+name = "moonbit-community/test-json"
 
 version = "0.1.0"
 

@@ -519,15 +519,9 @@ programs = {
            "url":"https://github.com/nlohmann/json",
            "commands":[os.path.join(PARSERS_DIR, "test_nlohmann_json_20190718/bin/test_nlohmann_json")]
        },
-    "MoonBit":
-        {
-            "url": "",
-            "setup": ["moon", "-C", os.path.join(PARSERS_DIR, "test_moonbit_JSON"), "build", "--target", "js", "--release"],
-            "commands": ["node", os.path.join(PARSERS_DIR, "test_moonbit_JSON", "_build", "js", "release", "build", "test-json.js")]
-        },
     "MoonBit Core":
         {
-            "url": "",
+            "url": "https://github.com/moonbitlang/core/tree/main/json",
             "setup": ["moon", "-C", os.path.join(PARSERS_DIR, "test_moonbit_core"), "build", "--target", "js", "--release"],
             "commands": ["node", os.path.join(PARSERS_DIR, "test_moonbit_core", "_build", "js", "release", "build", "test-json.js")]
         }

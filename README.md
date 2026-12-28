@@ -31,53 +31,53 @@ These files contain weird structures and characters that parsers may understand 
 
 These files were used to produce `results/transform.html`.
 
-## MoonBit comparison
+## MoonBit
 
-From the repository root, run just the two MoonBit adapters, without
-running unrelated parsers or rewriting the historical `results/` reports:
+The default runner checks `moonbitlang/core/json` on the upstream JSON
+corpus. It leaves the historical `results/` reports untouched.
 
 ```sh
-moon run run_moonbit.mbtx js
+moon run run_moonbit.mbtx                    # JS (Node.js)
 moon run run_moonbit.mbtx native wasm wasm-gc
-moon run run_moonbit.mbtx llvm  # optional: experimental nightly backend
+moon run run_moonbit.mbtx llvm               # experimental nightly backend
 ```
 
-The runner defaults to JS (Node.js). Wasm targets use `moonrun`. Each
-release build has a 120-second limit; each file runs in a separate process
-with a five-second limit. A crash, timeout or unexpected `y_`/`n_` outcome
-fails the run. `i_` outcomes are reported but not scored. Both adapters take
-one path, return 2 on usage or read errors, and use lossy UTF-8 decoding
-without stripping a BOM, matching the original Node input policy. This is
-not a test of strict UTF-8 validation.
+Each release build has a 120-second timeout. Each file runs in its own
+process with a five-second timeout. Core must accept every `y_` case and
+reject every `n_` case. The runner reports `i_` outcomes without scoring
+them. The adapter maps acceptance to 0, rejection to 1 and usage or read
+errors to 2. It preserves the original lossily decoded UTF-8 input policy,
+including the BOM. This limits what the suite can say about raw byte validity.
 
-### Parsers and corpus
+### Optional JSON5 diagnostic
 
-`MoonBit Core` uses the standard JSON parser with its default options.
-`MoonBit` uses an independent [recognizer](parsers/test_moonbit_JSON/grammar.mbt)
-based on the grammar of `peter-jerry-ye/json@0.4.0` and
-`peter-jerry-ye/parser-combinator@0.9.1` (Apache-2.0). Those packages
-use legacy manifests and parser syntax. These results measure the port,
-which skips value construction and numeric conversion.
+```sh
+moon run run_moonbit.mbtx --json5 js
+```
 
-The recognizer requires full consumption, handles four-hex-digit escapes
-without surrogate pairing, and preserves the distinction between `[]` and
-`[ ]` (likewise `{}` and `{ }`). An explicit stack replaces the 128-level
-recursion limit. The only changed outcome relative to `8f6228f` is that
-`i_structure_500_nested_arrays.json` is now accepted by the recognizer.
+This runs `moonbitlang/x/json5` separately. JSON5 allows syntax such as
+comments and trailing commas, so the runner reports acceptance of `n_`
+inputs without scoring it. A rejected `y_` input, crash or timeout still
+fails the run. An exit code of 1 with a diagnostic on stderr is counted
+as a crash to distinguish runtime failures from parser rejections.
 
-All five targets gave the following counts on the 318 `test_parsing/`
-files from upstream `1ef36fa` on 2026-12-28.
+On the 318 files at upstream `1ef36fa`, all five targets produced these
+results. Counts in the three input columns are accepted / rejected.
+Crashes are counted separately.
 
-| Adapter | y accept/reject | n accept/reject | i accept/reject | Crashes | Timeouts |
+| Parser | y | n | i | Crashes | Timeouts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| MoonBit (grammar port) | 95/0 | 0/188 | 31/4 | 0 | 0 |
-| MoonBit Core | 95/0 | 0/188 | 21/14 | 0 | 0 |
+| Core JSON | 95/0 | 0/188 | 21/14 | 0 | 0 |
+| x/json5 0.5.10 | 95/0 | 38/148 | 27/8 | 2 | 0 |
 
-For adapter unit tests, run `moon test --target all --deny-warn` inside
-each of `parsers/test_moonbit_JSON` and `parsers/test_moonbit_core`.
-Run `moon test --target llvm --deny-warn` separately for LLVM.
-The existing `moonbit.json` filter selects the JS builds in the general
-runner below, which **does** overwrite results.
+The optional diagnostic currently exits with status 2. Both
+`n_structure_100000_opening_arrays.json` and
+`n_structure_open_array_object.json` terminated the JSON5 process on
+each target. The default Core run passes.
+
+Run adapter unit tests with `moon -C parsers/test_moonbit_core test --target all --deny-warn`
+and repeat with `--target llvm` for LLVM. The general Python runner below
+uses only Core with `--filter=moonbit.json` and **overwrites** reports.
 
 **/run_tests.py**
 
