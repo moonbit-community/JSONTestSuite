@@ -11,3 +11,10 @@ test "core handles whitespace in empty containers and validates surrogates" {
   assert_eq(parse("[ { }, [ ] ]"), 0)
   assert_eq(parse("\"\\uD800\""), 1)
 }
+
+///|
+test "parse only the supplied view, including non-BMP characters" {
+  let wrapped = "x{\"🎴\":[-0e+3,true]}y"
+  assert_eq(parse(wrapped[1:wrapped.length() - 1]), 0)
+  assert_eq(parse(wrapped[1:]), 1)
+}

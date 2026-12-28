@@ -1,5 +1,5 @@
-// Recognition-only port of the peter-jerry-ye/json 0.3.1 grammar.
-// Each parser returns the unconsumed suffix, or None on failure.
+// Recognition-only port of the peter-jerry-ye/json 0.4.0 grammar.
+// Keep the grammar independent of the Core parser used by the other adapter.
 
 ///|
 fn whitespace(input : StringView) -> StringView {
@@ -18,48 +18,66 @@ fn quoted(input : StringView) -> StringView? {
 }
 
 ///|
-fn field(input : StringView, depth : Int32) -> StringView? {
-  guard quoted(whitespace(input)) is Some(rest) else { return None }
-  guard whitespace(rest) is [':', .. tail] else { return None }
-  value(tail, depth)
+priv enum Expect {
+  Value
+  Field
+  Separator(Char)
 }
 
 ///|
-// As in repeat_with_sep, a failed first element consumes no whitespace.
-// In particular [] and {} match, but [ ] and { } do not.
-fn separated(
-  input : StringView,
-  element : (StringView, Int32) -> StringView?,
-  depth : Int32,
-  closing : Char,
-) -> StringView? {
-  if input is [c, .. rest] && c == closing {
-    return Some(rest)
-  }
+// Each open container leaves a separator on the stack. A comma requires
+// another value or field, so only the opening delimiter can accept an
+// empty container. This keeps deep inputs off the Wasm call stack.
+fn accepts(input : StringView) -> Bool {
+  let pending = [Value]
   for remaining = input {
-    match element(remaining, depth) {
-      Some([',', .. rest]) => continue rest
-      Some([c, .. rest]) if c == closing => break Some(rest)
-      _ => break None
+    let body = whitespace(remaining)
+    guard pending.pop() is Some(step) else { break body.is_empty() }
+    match step {
+      Field => {
+        guard quoted(body) is Some(rest) else { break false }
+        guard whitespace(rest) is [':', .. tail] else { break false }
+        pending.push(Value)
+        continue tail
+      }
+      Separator(close) =>
+        match body {
+          [c, .. tail] if c == close => continue tail
+          [',', .. tail] => {
+            pending.push(step)
+            pending.push(if close == ']' { Value } else { Field })
+            continue tail
+          }
+          _ => break false
+        }
+      Value =>
+        match body {
+          // repeat_with_sep backtracks on an absent first element. Preserve
+          // the original distinction between [] and [ ] (also {} and { }).
+          ['[', ']', .. tail] | ['{', '}', .. tail] => continue tail
+          ['[', .. tail] => {
+            pending.push(Separator(']'))
+            pending.push(Value)
+            continue tail
+          }
+          ['{', .. tail] => {
+            pending.push(Separator('}'))
+            pending.push(Field)
+            continue tail
+          }
+          [.. "null", .. tail] | [.. "true", .. tail] | [.. "false", .. tail] =>
+            continue tail
+          ['"', ..] => {
+            guard quoted(body) is Some(rest) else { break false }
+            continue rest
+          }
+          _ =>
+            lexmatch body with longest {
+              (re"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+\-]?[0-9]+)?", after=rest) =>
+                continue rest
+              _ => break false
+            }
+        }
     }
   }
-}
-
-///|
-fn value(input : StringView, depth : Int32) -> StringView? {
-  let body = whitespace(input)
-  let suffix = match body {
-    [.. "null", .. rest] | [.. "true", .. rest] | [.. "false", .. rest] =>
-      Some(rest)
-    ['"', ..] => quoted(body)
-    ['[', .. rest] if depth < 128 => separated(rest, value, depth + 1, ']')
-    ['{', .. rest] if depth < 128 => separated(rest, field, depth + 1, '}')
-    _ =>
-      lexmatch body with longest {
-        (re"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+\-]?[0-9]+)?", after=rest) =>
-          Some(rest)
-        _ => None
-      }
-  }
-  suffix.map(whitespace)
 }

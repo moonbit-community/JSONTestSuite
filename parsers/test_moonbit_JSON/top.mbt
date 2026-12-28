@@ -1,6 +1,6 @@
 ///|
-fn parse(input : String) -> Int32 {
-  if value(input, 0) is Some("") {
+fn parse(input : StringView) -> Int32 {
+  if accepts(input) {
     0
   } else {
     1

@@ -1,5 +1,5 @@
 ///|
-fn parse(input : String) -> Int32 {
+fn parse(input : StringView) -> Int32 {
   try @json.parse(input) catch {
     _ => 1
   } noraise {

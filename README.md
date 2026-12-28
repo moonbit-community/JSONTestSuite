@@ -50,29 +50,32 @@ one path, return 2 on usage or read errors, and use lossy UTF-8 decoding
 without stripping a BOM, matching the original Node input policy. This is
 not a test of strict UTF-8 validation.
 
-**What is compared:** `MoonBit Core` invokes the toolchain's JSON parser
-with default options. `MoonBit` is now a [recognition-only grammar port](parsers/test_moonbit_JSON/grammar.mbt),
-not a build of the historical package. The original Mooncakes modules
-`peter-jerry-ye/json@0.3.1` and `peter-jerry-ye/parser-combinator@0.8.1`
-(both Apache-2.0) use legacy manifests; even `json@0.4.0` cannot be
-loaded by this toolchain. The independent implementation follows their
-grammar, including full consumption, four-hex-digit escapes without
-surrogate pairing, and the distinction between `[]` and `[ ]` (likewise
-`{}` and `{ }`). It skips value construction and numeric conversion and
-limits nesting to 128 containers to fit the debug Wasm stack. Do not
-interpret these counts as measurements of the historical binaries.
+### Parsers and corpus
 
-**2026-12-16 baseline:** moon 0.1.20261214, moonc
-v1.0.0-rc2+763180d26-nightly, Node v26.5.0. Each of the five targets above
-gave these counts on the 318 `test_parsing/` files at `1663400`:
+`MoonBit Core` uses the standard JSON parser with its default options.
+`MoonBit` uses an independent [recognizer](parsers/test_moonbit_JSON/grammar.mbt)
+based on the grammar of `peter-jerry-ye/json@0.4.0` and
+`peter-jerry-ye/parser-combinator@0.9.1` (Apache-2.0). Those packages
+use legacy manifests and parser syntax. These results measure the port,
+which skips value construction and numeric conversion.
+
+The recognizer requires full consumption, handles four-hex-digit escapes
+without surrogate pairing, and preserves the distinction between `[]` and
+`[ ]` (likewise `{}` and `{ }`). An explicit stack replaces the 128-level
+recursion limit. The only changed outcome relative to `8f6228f` is that
+`i_structure_500_nested_arrays.json` is now accepted by the recognizer.
+
+All five targets gave the following counts on the 318 `test_parsing/`
+files from upstream `1ef36fa` on 2026-12-28.
 
 | Adapter | y accept/reject | n accept/reject | i accept/reject | Crashes | Timeouts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| MoonBit (grammar port) | 95/0 | 0/188 | 30/5 | 0 | 0 |
+| MoonBit (grammar port) | 95/0 | 0/188 | 31/4 | 0 | 0 |
 | MoonBit Core | 95/0 | 0/188 | 21/14 | 0 | 0 |
 
 For adapter unit tests, run `moon test --target all --deny-warn` inside
 each of `parsers/test_moonbit_JSON` and `parsers/test_moonbit_core`.
+Run `moon test --target llvm --deny-warn` separately for LLVM.
 The existing `moonbit.json` filter selects the JS builds in the general
 runner below, which **does** overwrite results.
 

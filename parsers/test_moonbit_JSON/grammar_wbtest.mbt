@@ -19,8 +19,19 @@ test "legacy grammar: empty containers and escaped code units" {
 }
 
 ///|
-test "bounded nesting" {
-  assert_eq(parse("[".repeat(128) + "]".repeat(128)), 0)
-  assert_eq(parse("[".repeat(129) + "]".repeat(129)), 1)
-  assert_eq(parse("{\"x\":".repeat(128) + "0" + "}".repeat(128)), 0)
+test "deep containers do not depend on the target's call stack" {
+  assert_eq(parse("[".repeat(500) + "]".repeat(500)), 0)
+  let open = "{\"x\":[".repeat(2048) + "0"
+  assert_eq(parse(open + "]}".repeat(2048)), 0)
+  assert_eq(parse(open + "]}".repeat(2047)), 1)
+  assert_eq(parse(open + "}]".repeat(2048)), 1)
+}
+
+///|
+test "field and element expectations survive nested containers" {
+  let wrapped = "x[ { \"🎴\" : [true,{}] , \"y\":-0e+3 }, [] ]y"
+  assert_eq(parse(wrapped[1:wrapped.length() - 1]), 0)
+  for input in ["[1, ]", "{\"a\":0, }", "{1:0}", "[{} {}]", "{\"k\" 1}", "[{]}"] {
+    assert_eq(parse(input), 1)
+  }
 }
